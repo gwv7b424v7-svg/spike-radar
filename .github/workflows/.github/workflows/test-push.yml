@@ -1,0 +1,18 @@
+name: Notifica di prova
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: node -e "import('./scripts/lib.mjs').then(l => l.notify([{title:'Spike Radar funziona ✅', body:'Le notifiche sono attive su questo telefono.', url:'./#notifiche'}]))"
