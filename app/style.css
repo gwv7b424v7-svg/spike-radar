@@ -27,17 +27,16 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 .topbar {
   position: fixed; inset: 0 0 auto 0; z-index: 10; height: calc(52px + var(--safe-t)); padding: var(--safe-t) 8px 0;
-  display: flex; align-items: center; gap: 4px; background: rgba(15, 17, 21, .88);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; gap: 4px; background: var(--bg); border-bottom: 1px solid var(--line);
 }
-.topbar h1 { flex: 1; margin: 0 8px; font-size: 17px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar h1 { flex: 1; margin: 0 8px; font-size: 17px; font-weight: 650; line-height: 1.35; padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-font-smoothing: antialiased; }
 .icon-btn { width: 40px; height: 40px; border: 0; background: none; border-radius: 10px; display: grid; place-items: center; }
 .icon-btn svg { width: 22px; height: 22px; }
 .icon-btn:active { background: var(--panel-2); }
 
 .tabbar {
   position: fixed; inset: auto 0 0 0; z-index: 10; display: flex; padding: 6px 4px calc(6px + var(--safe-b));
-  background: rgba(15, 17, 21, .92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line);
+  background: var(--bg); border-top: 1px solid var(--line);
 }
 .tabbar a { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; color: var(--muted); padding: 4px 0; }
 .tabbar a svg { width: 23px; height: 23px; }
@@ -75,7 +74,7 @@ p.note { color: var(--muted); font-size: 13px; margin: 6px 2px; }
 .spike .pct { font-size: 12px; font-weight: 600; color: var(--up); background: rgba(52, 211, 153, .12); padding: 1px 6px; border-radius: 6px; margin-left: 4px; }
 
 .status { display: flex; gap: 8px; flex-wrap: wrap; }
-.chip { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
+.chip { line-height: 1.35; font-size: 12px; padding: 5px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
 .chip b { color: var(--text); font-weight: 600; }
 .chip.warn { border-color: #f8717155; color: #fca5a5; }
 
@@ -192,3 +191,6 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; padding
 .pc-wrap svg { width: 100%; height: auto; display: block; }
 .pc-tip { position: absolute; top: 0; background: #0f1115ee; border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; font-size: 12.5px; pointer-events: none; white-space: nowrap; box-shadow: 0 6px 20px #0008; }
 .pc-tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.rank { flex: none; width: 24px; text-align: center; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rank.top { color: var(--accent); }
+div.row[data-open] { cursor: pointer; }
