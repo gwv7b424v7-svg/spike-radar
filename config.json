@@ -1,0 +1,77 @@
+{
+  "alerts": {
+    "mode": "bands",
+    "minPct": 100,
+    "minEur": 5,
+    "pctFloorEur": 1,
+    "bands": [
+      {
+        "min": 0.1,
+        "max": 60,
+        "type": "eur",
+        "value": 5
+      },
+      {
+        "min": 60,
+        "max": null,
+        "type": "pct",
+        "value": 50
+      }
+    ]
+  },
+  "drops": {
+    "enabled": true,
+    "mode": "bands",
+    "minPct": 40,
+    "minEur": 5,
+    "pctFloorEur": 1,
+    "bands": [
+      {
+        "min": 0.5,
+        "max": 60,
+        "type": "eur",
+        "value": 5
+      },
+      {
+        "min": 60,
+        "max": null,
+        "type": "pct",
+        "value": 30
+      }
+    ]
+  },
+  "stock": {
+    "enabled": true,
+    "minDropPct": 40,
+    "minStart": 10
+  },
+  "bans": {
+    "enabled": true,
+    "formats": [
+      "standard",
+      "pioneer",
+      "modern",
+      "legacy",
+      "vintage",
+      "pauper",
+      "commander"
+    ]
+  },
+  "daily": {
+    "minPrevPrice": 0,
+    "includeFoil": true,
+    "maxAlertsPerDay": 40
+  },
+  "watchlist": {
+    "maxCards": 30,
+    "languages": [
+      1,
+      5
+    ],
+    "minCondition": 2,
+    "delayMinSec": 6,
+    "delayMaxSec": 14
+  },
+  "vapidPublicKey": "",
+  "vapidSubject": "mailto:spike-radar@example.com"
+}

@@ -1,0 +1,13 @@
+{
+  "name": "spike-radar",
+  "private": true,
+  "type": "module",
+  "description": "Avvisi sulle impennate di prezzo delle carte Magic su Cardmarket",
+  "scripts": {
+    "daily": "node scripts/daily-scan.mjs",
+    "watchlist": "node scripts/watchlist-scan.mjs"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}

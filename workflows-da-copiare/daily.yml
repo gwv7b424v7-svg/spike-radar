@@ -1,0 +1,79 @@
+name: Scansione giornaliera e pubblicazione app
+
+on:
+  schedule:
+    - cron: '35 2 * * *'   # 03:35 in Italia (il file di Cardmarket esce verso le 02:45)
+    - cron: '10 6 * * *'   # secondo tentativo, se il file era in ritardo
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app/**', 'config.json']
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: spike-radar
+  cancel-in-progress: false
+
+jobs:
+  scan-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+
+      - name: Recupera storico prezzi
+        uses: actions/cache/restore@v4
+        with:
+          path: .store
+          key: store-${{ github.run_id }}
+          restore-keys: store-
+
+      - name: Controllo ban e sban
+        if: github.event_name != 'push'
+        continue-on-error: true
+        env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: node scripts/bans.mjs
+
+      - name: Scansione di tutte le carte Magic
+        if: github.event_name != 'push'
+        env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: node --max-old-space-size=4096 scripts/daily-scan.mjs
+
+      - name: Salva storico prezzi
+        if: always() && hashFiles('.store/hist.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .store
+          key: store-${{ github.run_id }}
+
+      - name: Salva avvisi e stato
+        run: bash scripts/commit.sh "Scansione giornaliera"
+
+      - name: Prepara il sito
+        run: |
+          git pull -q || true
+          mkdir -p _site/data _site/state
+          cp -r app/* _site/
+          if [ -d .store/site/data ]; then cp -r .store/site/data/* _site/data/; fi
+          cp data/*.json config.json _site/state/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
