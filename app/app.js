@@ -26,6 +26,7 @@ const passes = (from, to, t, dir = 1) => { if (!(from > 0) || to == null) return
   const okP = p >= t.pct && r >= t.floor, okE = r >= t.eur; return t.mode === 'eur' ? okE : t.mode === 'both' ? okP && okE : okP; };
 const thrLabel = (t, sign = '+') => t.mode === 'bands' ? t.bands.map((b) => `${eur(b.min)}–${b.max == null ? '∞' : eur(b.max)}: ${sign}${b.type === 'pct' ? b.value + '%' : eur(b.value)}`).join(' · ') : t.mode === 'eur' ? `${sign}${eur(t.eur)}` : t.mode === 'both' ? `${sign}${t.pct}% e ${sign}${eur(t.eur)}` : `${sign}${t.pct}%${t.floor ? ` (min. ${sign}${eur(t.floor)})` : ''}`;
 const FORMATS = { standard: 'Standard', pioneer: 'Pioneer', modern: 'Modern', legacy: 'Legacy', vintage: 'Vintage', pauper: 'Pauper', commander: 'Commander' };
+const APP_VERSION = '15';
 const cmUrl = (id) => `https://www.cardmarket.com/en/Magic/Products?idProduct=${id}`;
 // Pulsante rapido: apre la pagina Cardmarket della stampa esatta nel browser
 const GLOBE = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>';
@@ -920,6 +921,7 @@ routes.impostazioni = async () => {
     <p style="margin:0 0 8px"><b>Catalogo completo</b> — ogni notte vengono analizzate tutte le carte Magic dal file ufficiale di Cardmarket (aggiornato una volta al giorno).</p>
     <p style="margin:0 0 8px"><b>Watchlist</b> — fino a 30 carte controllate ogni 4 ore leggendo le inserzioni reali, con i filtri di lingua e condizione.</p>
     <p style="margin:0 0 8px"><b>Copie in esaurimento</b> — per le carte in watchlist si controlla anche quante copie sono in vendita: se crollano in poche ore è spesso il segnale che precede un'impennata.</p>
+    <p class="muted" style="margin:0 0 8px;font-size:12px">Versione app: ${APP_VERSION}</p>
     <p style="margin:0"><b>Ban e sban</b> — ogni giorno si confronta l'elenco delle carte bannate e ristrette nei formati scelti.</p>
   </div>`;
 };
