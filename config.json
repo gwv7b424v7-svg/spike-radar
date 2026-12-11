@@ -73,5 +73,6 @@
     "delayMaxSec": 14
   },
   "vapidPublicKey": "",
-  "vapidSubject": "mailto:spike-radar@example.com"
+  "vapidSubject": "mailto:spike-radar@example.com",
+  "installedFor": "gwv7b424v7-svg/spike-radar"
 }
