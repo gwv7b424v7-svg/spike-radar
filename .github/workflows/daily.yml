@@ -54,6 +54,11 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: node --max-old-space-size=4096 scripts/daily-scan.mjs
 
+      - name: Carte più vendute della settimana
+        if: github.event_name != 'push'
+        continue-on-error: true
+        run: node scripts/top-sellers.mjs
+
       - name: Salva storico prezzi
         if: always() && hashFiles('.store/hist.json') != ''
         uses: actions/cache/save@v4
