@@ -451,6 +451,7 @@ routes.card = async (idStr) => {
       ${s?.checks?.some((c) => c[4] != null) ? `<div class="panel chart" style="margin-top:8px">${lineChart([{ name: 'Copie disponibili', color: '#7aa7ff', values: s.checks.map((c) => c[4] ?? null) }], s.checks.map((c) => c[0].slice(0, 10)), { money: false })}</div>` : ''}`;
   }).join('');
   const recent = (await state('data/alerts.json') || []).filter((a) => a.id === id).slice(0, 5);
+  routes.card.chart = p ? { p, dates, ref: (m?.createdAt || new Date().toISOString()).slice(0, 10) } : null;
   return `<div class="card-hero">
       ${img.normal ? `<img src="${esc(img.normal)}" alt="" ${zoomAttrs(img.large || img.normal, { name, setName, number: sf?.collector_number, version: versionLabel(sf) })}>` : ''}
       <div class="meta">
@@ -462,6 +463,13 @@ routes.card = async (idStr) => {
         <div style="margin:6px 0">${cmBtn(sf?.purchase_uris?.cardmarket || cmUrl(id))}</div>
         <div class="muted" style="font-size:12.5px">prezzo minimo in vendita${m ? ' · ' + new Date(m.createdAt).toLocaleDateString('it-IT') : ''}</div>
       </div></div>
+    ${p ? `<h2>Andamento del prezzo</h2>
+    <div class="panel pchart">
+      <div class="pc-top"><div class="seg" id="pcPeriod">${[[7, '7 giorni'], [30, '30 giorni'], [0, 'Tutto']].map(([k, l]) => `<button data-k="${k}" class="${k === 30 ? 'on' : ''}">${l}</button>`).join('')}</div>
+        ${(p.v[6] || (p.hf || []).some((x) => x != null)) ? '<label class="check" style="font-size:13px;white-space:nowrap"><input type="checkbox" id="pcFoil"> Foil</label>' : ''}</div>
+      <div class="pc-wrap" id="pcWrap"></div>
+      <div class="legend" id="pcLegend"></div>
+    </div>` : ''}
     ${recent.length ? `<h2>Avvisi su questa carta</h2><div class="list">${recent.map(spikeRow).join('')}</div>` : ''}
     ${sf?.legalities ? `<h2>Formati</h2><div class="status">${Object.entries(FORMATS).map(([k, l]) => { const v = sf.legalities[k]; const cls = v === 'legal' ? 'leg' : v === 'banned' ? 'bnd' : v === 'restricted' ? 'rst' : ''; return `<span class="chip ${cls}">${l}: <b>${{ legal: 'legale', banned: 'bannata', restricted: 'ristretta', not_legal: 'no' }[v] || '–'}</b></span>`; }).join('')}</div>` : ''}
     <h2>Prezzi Cardmarket</h2>
@@ -475,9 +483,6 @@ routes.card = async (idStr) => {
       <div class="stat"><div class="k">Foil · minimo</div><div class="v">${eur(lowF)}</div></div>
       <div class="stat"><div class="k">Foil · tendenza</div><div class="v">${eur(trendF)}</div></div>
     </div>
-    <h2>Andamento <small>${dates.length} giorni</small></h2>
-    <div class="panel chart">${lineChart([{ name: 'Minimo in vendita', color: '#ff8a3d', values: p.hl }, { name: 'Tendenza', color: '#7aa7ff', values: p.ht }], dates)}</div>
-    ${(p.hf || []).some((x) => x != null) ? `<div class="panel chart" style="margin-top:8px">${lineChart([{ name: 'Foil · minimo in vendita', color: '#b9a4ff', values: p.hf }], dates)}</div>` : ''}
     <p class="note">Le singole vendite non sono pubbliche: Cardmarket pubblica solo le medie (1, 7 e 30 giorni). Il "minimo" è l'inserzione più economica di qualsiasi lingua e condizione.</p>`
     : '<div class="panel empty">Prezzi non ancora disponibili per questa carta (arrivano con la prossima scansione).</div>'}
     ${watchRows}
@@ -494,6 +499,7 @@ routes.card = async (idStr) => {
 };
 routes.card.back = true; routes.card.tab = 'cerca';
 routes.card.after = (idStr) => {
+  if (routes.card.chart) initPriceChart(routes.card.chart);
   view.querySelectorAll('[data-wl]').forEach((b) => b.addEventListener('click', async () => {
     const id = +idStr, foil = b.dataset.wl === '1', on = b.dataset.on === '1';
     b.disabled = true;
@@ -513,6 +519,77 @@ routes.card.after = (idStr) => {
     } catch (e) { if (e.message !== 'no token') toast(e.message); b.disabled = false; }
   }));
 };
+
+// ---------------- Grafico prezzi della carta (date sull'asse X, prezzo sull'asse Y) ----------------
+const DAY = 864e5;
+const isoAdd = (iso, d) => new Date(Date.parse(iso) + d * DAY).toISOString().slice(0, 10);
+function buildPriceSeries({ p, dates, ref }, foil) {
+  const [low, trend, , a1, a7, a30, lowF, trendF, a1F, a7F] = p.v;
+  const hist = (arr) => dates.map((d, i) => [d, arr?.[i] ?? null]).filter((x) => x[1] != null);
+  const series = [];
+  const mainHist = hist(foil ? p.hf : p.hl);
+  series.push({ name: foil ? 'Foil · minimo in vendita' : 'Minimo in vendita', color: foil ? '#b9a4ff' : '#ff8a3d', area: true, points: mainHist.length ? mainHist : [[ref, foil ? lowF : low]].filter((x) => x[1] != null) });
+  if (!foil) { const th = hist(p.ht); if (th.length) series.push({ name: 'Tendenza', color: '#7aa7ff', points: th }); }
+  // Finché lo storico è corto, l'andamento si ricava dalle medie di vendita di Cardmarket (30, 7, 1 giorno)
+  if (mainHist.length < 7) {
+    const est = (foil ? [[isoAdd(ref, -4), a7F], [isoAdd(ref, -1), a1F], [ref, trendF]] : [[isoAdd(ref, -15), a30], [isoAdd(ref, -4), a7], [isoAdd(ref, -1), a1], [ref, trend]]).filter((x) => x[1] != null);
+    if (est.length >= 2) series.push({ name: 'Media vendite (stima)', color: '#34d399', dashed: true, points: est });
+  }
+  return series;
+}
+function drawPriceChart(wrap, legend, series, period, ref) {
+  const from = period ? isoAdd(ref, -period) : null;
+  const S = series.map((x) => ({ ...x, points: x.points.filter((pt) => !from || pt[0] >= from) })).filter((x) => x.points.length);
+  const all = S.flatMap((x) => x.points);
+  if (!all.length) { wrap.innerHTML = '<p class="note" style="padding:20px">Nessun prezzo disponibile per questo periodo.</p>'; legend.innerHTML = ''; return; }
+  const W = 340, H = 210, L = 46, R = 14, T = 14, B = 28;
+  const t = (d) => Date.parse(d);
+  let x0 = Math.min(...all.map((pt) => t(pt[0]))), x1 = Math.max(...all.map((pt) => t(pt[0])));
+  if (period) x0 = Math.min(x0, t(from)); if (x1 - x0 < 2 * DAY) x0 = x1 - 2 * DAY;
+  let y0 = Math.min(...all.map((pt) => pt[1])), y1 = Math.max(...all.map((pt) => pt[1]));
+  const pad = (y1 - y0) * 0.12 || y1 * 0.1 || 1; y0 = Math.max(0, y0 - pad); y1 += pad;
+  const X = (d) => L + ((t(d) - x0) / (x1 - x0)) * (W - L - R);
+  const Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  const money = (v) => (v >= 100 ? Math.round(v) + ' €' : v.toFixed(2).replace('.', ',') + ' €');
+  let g = '<defs>' + S.map((x, i) => `<linearGradient id="pcg${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${x.color}" stop-opacity=".35"/><stop offset="1" stop-color="${x.color}" stop-opacity="0"/></linearGradient>`).join('') + '</defs>';
+  for (let k = 0; k <= 4; k++) { const v = y0 + ((y1 - y0) * k) / 4, yy = Y(v); g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="#262b35" stroke-width="1"/><text x="${L - 6}" y="${yy + 3.5}" fill="#8b93a3" font-size="10" text-anchor="end" stroke="none">${money(v)}</text>`; }
+  const ticks = 4;
+  for (let k = 0; k <= ticks; k++) { const tt = x0 + ((x1 - x0) * k) / ticks, d = new Date(tt); const lab = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; const xx = L + (k / ticks) * (W - L - R); g += `<text x="${xx}" y="${H - 8}" fill="#8b93a3" font-size="10" text-anchor="${k === 0 ? 'start' : k === ticks ? 'end' : 'middle'}" stroke="none">${lab}</text>`; }
+  S.forEach((x, i) => {
+    const pts = [...x.points].sort((a, b) => t(a[0]) - t(b[0]));
+    const d = pts.map((pt, j) => `${j ? 'L' : 'M'}${X(pt[0]).toFixed(1)},${Y(pt[1]).toFixed(1)}`).join('');
+    if (x.area && pts.length > 1) g += `<path d="${d}L${X(pts[pts.length - 1][0]).toFixed(1)},${H - B}L${X(pts[0][0]).toFixed(1)},${H - B}Z" fill="url(#pcg${i})" stroke="none"/>`;
+    g += `<path d="${d}" stroke="${x.color}" stroke-width="${x.area ? 2.6 : 2}" fill="none" ${x.dashed ? 'stroke-dasharray="5 4"' : ''}/>`;
+    if (pts.length <= 31) pts.forEach((pt) => { g += `<circle cx="${X(pt[0])}" cy="${Y(pt[1])}" r="${x.area ? 3.2 : 2.4}" fill="${x.color}" stroke="#171a21" stroke-width="1.5"/>`; });
+  });
+  g += `<line id="pcCross" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#ffffff55" stroke-width="1" visibility="hidden"/>`;
+  wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" id="pcSvg">${g}</svg><div class="pc-tip" id="pcTip" hidden></div>`;
+  legend.innerHTML = S.map((x) => `<span><i style="background:${x.color}${x.dashed ? ';opacity:.7' : ''}"></i>${x.name}</span>`).join('');
+  // tocco / mouse: mostra data e prezzi del punto più vicino
+  const svg = wrap.querySelector('#pcSvg'), tip = wrap.querySelector('#pcTip'), cross = wrap.querySelector('#pcCross');
+  const dates = [...new Set(all.map((pt) => pt[0]))].sort();
+  const show = (clientX) => {
+    const r = svg.getBoundingClientRect(), vx = ((clientX - r.left) / r.width) * W;
+    let best = dates[0]; for (const d of dates) if (Math.abs(X(d) - vx) < Math.abs(X(best) - vx)) best = d;
+    const rows = S.map((x) => { const pt = x.points.find((q) => q[0] === best); return pt ? `<div><i style="background:${x.color}"></i>${x.name.replace(' (stima)', '')}: <b>${eur(pt[1])}</b></div>` : ''; }).join('');
+    cross.setAttribute('x1', X(best)); cross.setAttribute('x2', X(best)); cross.setAttribute('visibility', 'visible');
+    tip.innerHTML = `<div class="muted" style="font-size:11.5px">${new Date(best).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}</div>${rows}`;
+    tip.hidden = false;
+    const px = (X(best) / W) * r.width; tip.style.left = Math.min(Math.max(px - tip.offsetWidth / 2, 0), r.width - tip.offsetWidth) + 'px';
+  };
+  const hide = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
+  svg.addEventListener('pointermove', (e) => show(e.clientX));
+  svg.addEventListener('pointerdown', (e) => show(e.clientX));
+  svg.addEventListener('pointerleave', hide);
+}
+function initPriceChart(data) {
+  const wrap = $('#pcWrap'), legend = $('#pcLegend'); if (!wrap) return;
+  let period = 30, foil = false;
+  const redraw = () => drawPriceChart(wrap, legend, buildPriceSeries(data, foil), period, data.ref);
+  $('#pcPeriod').addEventListener('click', (ev) => { const k = ev.target.dataset.k; if (k == null) return; period = +k; ev.currentTarget.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === k)); redraw(); });
+  $('#pcFoil')?.addEventListener('change', (ev) => { foil = ev.target.checked; redraw(); });
+  redraw();
+}
 
 // ---- Espansioni ----
 let expState = { q: '', sort: 'recent' };
@@ -1068,13 +1145,17 @@ const SETUP = [
         }
         mark('reset', true);
       } catch (e) { mark('reset', false, esc(e.message)); fail = true; }
-      // 2) GitHub Pages con sorgente "GitHub Actions"
+      // 2) GitHub Pages con sorgente "GitHub Actions": prima controllo se è già attivo
       mark('pages', null);
+      const pagesOk = async () => { try { const r = await gh('/pages'); if (!r.ok) return false; const j = await r.json(); return j.build_type === 'workflow'; } catch { return false; } };
       try {
-        const r = await gh('/pages', { method: 'POST', body: JSON.stringify({ build_type: 'workflow' }) });
-        if (r.ok || r.status === 409) mark('pages', true);
-        else { const u = await gh('/pages', { method: 'PUT', body: JSON.stringify({ build_type: 'workflow' }) }); if (!u.ok && u.status !== 409) throw new Error(`errore ${r.status}`); mark('pages', true); }
-      } catch (e) { mark('pages', false, `Fallo a mano: <a href="https://github.com/${me}/settings/pages" target="_blank" style="color:var(--accent)">Settings → Pages</a> → Source: <b>GitHub Actions</b>.`); }
+        if (!(await pagesOk())) {
+          const r = await gh('/pages', { method: 'POST', body: JSON.stringify({ build_type: 'workflow' }) });
+          if (!r.ok) await gh('/pages', { method: 'PUT', body: JSON.stringify({ build_type: 'workflow' }) });
+        }
+        if (await pagesOk()) mark('pages', true);
+        else throw new Error('pages');
+      } catch (e) { mark('pages', false, `Controlla a mano: <a href="https://github.com/${me}/settings/pages" target="_blank" style="color:var(--accent)">Settings → Pages</a> → Source: <b>GitHub Actions</b>. Se è già così, va tutto bene.`); }
       // 3) chiavi notifiche
       mark('keys', null);
       let priv = null;

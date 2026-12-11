@@ -184,3 +184,11 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; padding
 .kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
 .sheet-bg { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; animation: lbIn .15s ease-out; }
 .sheet { width: 100%; max-width: 520px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px 20px 0 0; padding: 18px 16px calc(14px + var(--safe-b)); }
+/* Grafico prezzi */
+.pchart { padding: 12px 10px 4px; }
+.pc-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.pc-top .seg { flex: 1; }
+.pc-wrap { position: relative; touch-action: pan-y; }
+.pc-wrap svg { width: 100%; height: auto; display: block; }
+.pc-tip { position: absolute; top: 0; background: #0f1115ee; border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; font-size: 12.5px; pointer-events: none; white-space: nowrap; box-shadow: 0 6px 20px #0008; }
+.pc-tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
