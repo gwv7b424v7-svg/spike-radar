@@ -65,6 +65,7 @@ const movers = [];
 const candidates = [];
 const dropCandidates = [];
 const trendDrops = [];
+const weekly = [];
 const at = (obj, id, i) => (i >= 0 && obj[id] ? obj[id][i] ?? null : null);
 // riferimento per la tendenza: 7 giorni fa (o il giorno più vecchio disponibile, almeno 3 giorni fa)
 const refIdx = dayIdx >= 7 ? dayIdx - 7 : dayIdx >= 3 ? 0 : -1;
@@ -98,6 +99,15 @@ for (const g of guide.priceGuides || []) {
     if (passes(before, now, T) && before >= MIN_PREV) candidates.push(m);
   }
 
+  // ---- Rialzi della settimana (tendenza, cioè vendite): vs 7 giorni fa, oppure vs media 30 giorni ----
+  {
+    const t7 = dayIdx >= 7 ? at(H.trend, id, dayIdx - 7) : null;
+    const ref = t7 ?? r.a30, refKind = t7 != null ? '7g' : '30g';
+    if (r.trend && ref && ref >= 0.5 && !isTroll(ref, r.trend)) {
+      const ch = r.trend - ref, pc = Math.round((ch / ref) * 100);
+      if (ch >= 1 && pc >= 10) weekly.push({ id, name: p.name, e: p.idExpansion, from: round2(ref), to: r.trend, riseEur: round2(ch), risePct: pc, refKind, low: r.low });
+    }
+  }
   // ---- Ribassi (protetti dalle inserzioni singole a prezzo stracciato) ----
   if (D.enabled) {
     // 1) la tendenza (basata sulle vendite) è scesa rispetto a 7 giorni fa
@@ -167,6 +177,8 @@ for (const c of dropCandidates) {
     trend: c.trend, source: 'daily', ts: new Date().toISOString(),
   });
 }
+const wlIds = new Set(readJSON(path.join(DATA, 'watchlist.json'), []).map((w) => `${w.id}${w.foil ? 'f' : ''}`));
+for (const a of [...newAlerts, ...dropAlerts]) if (wlIds.has(`${a.id}${a.foil ? 'f' : ''}`)) a.inWatchlist = true;
 const allNew = [...newAlerts, ...dropAlerts];
 if (allNew.length) {
   addAlerts(allNew);
@@ -175,7 +187,7 @@ if (allNew.length) {
     body: `${fmtEur(a.from)} → ${fmtEur(a.to)} (${a.risePct}%) · ${a.kind === 'drop-trend' ? 'tendenza in calo da 7 giorni' : 'minimo basso da 2 giorni'}`,
     url: `./#card/${a.id}`, cardUrl: a.url, image: a.imageLarge || a.image,
   } : {
-    title: `📈 ${a.name}${a.foil ? ' (foil)' : ''}`,
+    title: `📈 ${a.inWatchlist ? '👀 ' : ''}${a.name}${a.foil ? ' (foil)' : ''}`,
     body: `${fmtEur(a.from)} → ${fmtEur(a.to)} (+${fmtEur(a.riseEur)}, +${a.risePct}%) · ${[a.setName, a.number ? '#' + a.number : '', a.version].filter(Boolean).join(' · ')}`,
     url: `./#card/${a.id}`, cardUrl: a.url, image: a.imageLarge || a.image,
   }));
@@ -255,7 +267,9 @@ const gaps = rows
 const drops = trendDrops.sort((a, b) => a.risePct - b.risePct).slice(0, 60).map((m) => ({ ...m, setName: expName(m.e) }));
 // foto e versione esatta per le carte mostrate in Home
 const enrich = async (arr, n) => { for (let i = 0; i < Math.min(n, arr.length); i++) arr[i] = await withCard(arr[i]); };
-await enrich(topMovers, 20); await enrich(gaps, 40); await enrich(drops, 15);
+const week = weekly.sort((a, b) => b.risePct - a.risePct).slice(0, 100).map((m) => ({ ...m, setName: expName(m.e) }));
+await enrich(topMovers, 20); await enrich(gaps, 40); await enrich(drops, 15); await enrich(week, 25);
+writeJSON(path.join(SITE, 'weekly.json'), { date, top: week });
 writeJSON(path.join(SITE, 'movers.json'), { date, movers: topMovers, gaps, drops });
 writeJSON(path.join(SITE, 'meta.json'), { date, createdAt, dates: H.dates, cards: rows.length, generatedAt: new Date().toISOString() });
 

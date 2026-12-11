@@ -66,6 +66,8 @@ async function check(item) {
 }
 
 async function main() {
+  // Cardmarket blocca le letture dai server di GitHub: i controlli dal vivo sono spenti finché liveChecks non è true
+  if (!(cfg.liveChecks ?? false)) { console.log('Controlli dal vivo disattivati: la watchlist usa i dati giornalieri ufficiali.'); return; }
   if (!watchlist.length) { console.log('Watchlist vuota.'); return; }
   const now = new Date().toISOString();
   const newAlerts = [];
