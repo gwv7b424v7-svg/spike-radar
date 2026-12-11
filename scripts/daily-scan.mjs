@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   DATA, STORE, URLS, readJSON, writeJSON, config, getJSON, round2, scryfallByCardmarketId,
-  cardmarketUrl, notify, addAlerts, recentAlert, fmtEur, thresholds, passes, withCard,
+  cardmarketUrl, notify, addAlerts, recentAlert, fmtEur, thresholds, passes, withCard, isTroll,
 } from './lib.mjs';
 
 const HIST_DAYS = 30;
@@ -15,6 +15,8 @@ const cfg = config().daily || {};
 const T = thresholds('alerts');
 const D = thresholds('drops');
 const MIN_PREV = cfg.minPrevPrice ?? 0;
+// Inserzioni troll (es. tendenza 3 € → in vendita a 15.000 €): ignorate, salvo conferma dalle vendite
+const salesOk = (to, a1) => a1 != null && to != null && a1 >= to * 0.5;
 const MAX_ALERTS = cfg.maxAlertsPerDay ?? 40;
 const INCLUDE_FOIL = cfg.includeFoil ?? true;
 
@@ -91,6 +93,7 @@ for (const g of guide.priceGuides || []) {
     const riseEur = round2(now - before);
     const risePct = Math.round(((now - before) / before) * 100);
     const m = { id, name: p.name, e: p.idExpansion, foil, from: before, to: now, riseEur, risePct, trend: foil ? r.trendF : r.trend };
+    if (isTroll(before, now, { confirmed: salesOk(now, foil ? r.a1F : r.a1) })) continue;
     if (riseEur >= 1 && risePct >= 30) movers.push(m);
     if (passes(before, now, T) && before >= MIN_PREV) candidates.push(m);
   }
@@ -101,14 +104,14 @@ for (const g of guide.priceGuides || []) {
     const tRef = at(H.trend, id, refIdx);
     if (r.trend && tRef) {
       const d = { id, name: p.name, e: p.idExpansion, foil: false, from: tRef, to: r.trend, riseEur: round2(r.trend - tRef), risePct: Math.round(((r.trend - tRef) / tRef) * 100), trend: r.trend, kind: 'drop-trend' };
-      if (passes(tRef, r.trend, D, -1)) dropCandidates.push(d);
+      if (isTroll(tRef, r.trend)) { /* assurdo: ignorato */ } else if (passes(tRef, r.trend, D, -1)) dropCandidates.push(d);
       if (d.risePct <= -20 && d.riseEur <= -1) trendDrops.push(d);
     }
     // 2) il prezzo minimo è sceso ed è rimasto basso per 2 giorni di fila
     for (const foil of INCLUDE_FOIL ? [false, true] : [false]) {
       const obj = foil ? H.lowF : H.low;
       const l2 = at(obj, id, dayIdx - 2), l1 = at(obj, id, dayIdx - 1), l0 = foil ? r.lowF : r.low;
-      if (l2 && l1 != null && l0 != null && passes(l2, l1, D, -1) && passes(l2, l0, D, -1)) {
+      if (l2 && l1 != null && l0 != null && !isTroll(l2, l0) && passes(l2, l1, D, -1) && passes(l2, l0, D, -1)) {
         dropCandidates.push({ id, name: p.name, e: p.idExpansion, foil, from: l2, to: l0, riseEur: round2(l0 - l2), risePct: Math.round(((l0 - l2) / l2) * 100), trend: foil ? r.trendF : r.trend, kind: 'drop-low' });
       }
     }
@@ -246,17 +249,19 @@ shards.forEach((s, i) => writeJSON(path.join(SITE, 'p', `${i}.json`), s));
 const expName = (e) => (expInfo[e] || {}).name || null;
 const topMovers = [...movers].sort((a, b) => b.riseEur - a.riseEur).slice(0, 80).map((m) => ({ ...m, setName: expName(m.e) }));
 const gaps = rows
-  .filter((r) => r.low && r.trend && r.low >= r.trend * 2 && passes(r.trend, r.low, T))
-  .map((r) => ({ id: r.id, name: r.name, e: r.e, setName: expName(r.e), low: r.low, trend: r.trend, gapEur: round2(r.low - r.trend) }))
-  .sort((a, b) => b.gapEur - a.gapEur).slice(0, 60);
+  .filter((r) => r.low && r.trend && r.low >= r.trend * 2 && !isTroll(r.trend, r.low, { confirmed: salesOk(r.low, r.a1) }) && passes(r.trend, r.low, T))
+  .map((r) => ({ id: r.id, name: r.name, e: r.e, setName: expName(r.e), low: r.low, trend: r.trend, a1: r.a1, gapEur: round2(r.low - r.trend) }))
+  .sort((a, b) => b.gapEur - a.gapEur).slice(0, 300);
 const drops = trendDrops.sort((a, b) => a.risePct - b.risePct).slice(0, 60).map((m) => ({ ...m, setName: expName(m.e) }));
 // foto e versione esatta per le carte mostrate in Home
 const enrich = async (arr, n) => { for (let i = 0; i < Math.min(n, arr.length); i++) arr[i] = await withCard(arr[i]); };
-await enrich(topMovers, 20); await enrich(gaps, 12); await enrich(drops, 15);
+await enrich(topMovers, 20); await enrich(gaps, 40); await enrich(drops, 15);
 writeJSON(path.join(SITE, 'movers.json'), { date, movers: topMovers, gaps, drops });
 writeJSON(path.join(SITE, 'meta.json'), { date, createdAt, dates: H.dates, cards: rows.length, generatedAt: new Date().toISOString() });
 
 writeJSON(histFile, H);
+// indice compatto per altri script (classifica più vendute)
+writeJSON(path.join(STORE, 'index.json'), { exp: Object.fromEntries(Object.entries(expInfo).map(([k, v]) => [k, v.name])), cards: rows.map((r) => [r.id, r.name, r.e, r.low, r.trend]) });
 
 const status = readJSON(path.join(DATA, 'status.json'), {});
 status.daily = { ts: new Date().toISOString(), guideDate: createdAt, cards: rows.length, alerts: newAlerts.length, drops: dropAlerts.length, firstDay };
