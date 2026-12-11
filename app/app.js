@@ -199,17 +199,72 @@ function moverRow(m) {
     <div class="sub">${esc([m.setName, m.number ? '#' + m.number : '', m.version].filter(Boolean).join(' · '))}</div></div>
     <div class="end"><div class="price ${down ? 'down' : 'up'}">${signEur(m.riseEur)}</div><div class="sub">${eur(m.from)} → ${eur(m.to)}</div></div>${cmBtn(m.url || cmUrl(m.id), true)}</a>`;
 }
+function gapRow(g) {
+  const x = g.trend ? Math.round((g.low / g.trend) * 10) / 10 : null;
+  return `<a class="row" href="#card/${g.id}">${g.image ? `<img class="thumb" src="${esc(g.image)}" loading="lazy" alt="" ${zoomAttrs(g.imageLarge || g.image, g)}>` : ''}<div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc([g.setName, g.number ? '#' + g.number : '', g.version].filter(Boolean).join(' · '))}</div></div>
+    <div class="end"><div class="price">${eur(g.low)}</div><div class="sub">tendenza ${eur(g.trend)}${x ? ` · ×${String(x).replace('.', ',')}` : ''}</div></div>${cmBtn(g.url || cmUrl(g.id), true)}</a>`;
+}
 // Filtro per tipo di avviso
 const FILTERS = [['all', 'Tutti'], ['up', 'Rialzi'], ['down', 'Ribassi'], ['stock', 'Stock'], ['ban', 'Ban']];
 const filterAlert = (f) => (a) => f === 'all' || (f === 'ban' ? a.source === 'ban' : f === 'stock' ? a.kind === 'stock' : f === 'down' ? a.dir === 'down' && a.source !== 'ban' && a.kind !== 'stock' : a.dir !== 'down' && a.source !== 'ban');
 const filterChips = (cur) => `<div class="seg" id="aFilter" style="margin-top:12px">${FILTERS.map(([k, l]) => `<button data-k="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 
-// Apertura rapida di Cardmarket (anche da dentro una riga cliccabile)
+// Apertura rapida di Cardmarket nel browser vero del telefono (non nel browser interno dell'app)
+const BROWSERS = {
+  ios: [['chrome', 'Chrome'], ['safari', 'Safari'], ['edge', 'Edge'], ['firefox', 'Firefox'], ['inapp', 'Dentro l\'app']],
+  android: [['chrome', 'Chrome'], ['default', 'Browser predefinito'], ['inapp', 'Dentro l\'app']],
+};
+const browserUrl = (url, b) => {
+  const rest = url.replace(/^https?:\/\//, '');
+  if (isIOS()) {
+    if (b === 'chrome') return 'googlechromes://' + rest;
+    if (b === 'safari') return 'x-safari-https://' + rest;
+    if (b === 'edge') return 'microsoft-edge-https://' + rest;
+    if (b === 'firefox') return 'firefox://open-url?url=' + encodeURIComponent(url);
+  }
+  if (isAndroid()) {
+    const fb = `S.browser_fallback_url=${encodeURIComponent(url)};`;
+    if (b === 'chrome') return `intent://${rest}#Intent;scheme=https;package=com.android.chrome;${fb}end`;
+    if (b === 'default') return `intent://${rest}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;${fb}end`;
+  }
+  return null;
+};
+function openExternal(url) {
+  const pref = localStorage.getItem('browser');
+  const custom = pref && pref !== 'inapp' ? browserUrl(url, pref) : null;
+  if (custom) location.href = custom; else window.open(url, '_blank', 'noopener');
+}
+function askBrowser(url) {
+  const list = isIOS() ? BROWSERS.ios : BROWSERS.android;
+  const box = document.createElement('div');
+  box.className = 'sheet-bg';
+  box.innerHTML = `<div class="sheet"><b style="font-size:17px">Con quale browser apro Cardmarket?</b>
+    <p class="note" style="margin:6px 0 12px">Lo ricordo per le prossime volte. Puoi cambiarlo da ⚙️ Impostazioni.</p>
+    <div style="display:grid;gap:8px">${list.map(([k, l]) => `<button class="btn${k === 'chrome' ? ' primary' : ''}" data-b="${k}">${l}</button>`).join('')}</div>
+    <button class="btn block" data-b="" style="margin-top:8px;background:none;border:0;color:var(--muted)">Annulla</button></div>`;
+  box.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-b]');
+    if (!b && ev.target !== box) return;
+    box.remove();
+    if (b && b.dataset.b) { localStorage.setItem('browser', b.dataset.b); openExternal(url); }
+  });
+  document.body.appendChild(box);
+}
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-open]');
   if (!b) return;
   ev.preventDefault(); ev.stopPropagation();
-  window.open(b.dataset.open, '_blank', 'noopener');
+  const url = b.dataset.open;
+  if (isMobile() && !localStorage.getItem('browser')) return askBrowser(url);
+  openExternal(url);
+}, true);
+// anche i link "Apri su Cardmarket" della scheda carta
+document.addEventListener('click', (ev) => {
+  const a = ev.target.closest('a[href*="cardmarket.com"]');
+  if (!a) return;
+  ev.preventDefault();
+  if (isMobile() && !localStorage.getItem('browser')) return askBrowser(a.href);
+  openExternal(a.href);
 }, true);
 
 // Ingrandimento della foto della carta (tocca la foto, tocca di nuovo per chiudere)
@@ -253,8 +308,12 @@ $('#settingsBtn').onclick = () => (location.hash = '#impostazioni');
 // ---- Home: impennate ----
 let homeFilter = 'all';
 routes.home = async () => {
-  const [alerts, status, mv, m] = await Promise.all([state('data/alerts.json'), state('data/status.json'), siteJSON('movers.json').catch(() => null), meta()]);
-  const recent = (alerts || []).filter((a) => Date.now() - Date.parse(a.ts) < 7 * 864e5);
+  const [alerts, status, mv0, m, cfgH] = await Promise.all([state('data/alerts.json'), state('data/status.json'), siteJSON('movers.json').catch(() => null), meta(), state('config.json')]);
+  // Filtro anti-troll (anche sui dati già scaricati): prezzi esplosi senza vendite che li confermino
+  const R = { enabled: cfgH?.troll?.enabled ?? true, ratio: cfgH?.troll?.maxRatio ?? 20, diff: cfgH?.troll?.maxDiffEur ?? 1000 };
+  const troll = (from, to, a1) => { if (!R.enabled || !(from > 0) || to == null || (a1 != null && a1 >= to * 0.5)) return false; const up = to > from ? to / from : from / to; return (R.ratio && up >= R.ratio) || (R.diff && Math.abs(to - from) > R.diff); };
+  const mv = mv0 && { ...mv0, movers: (mv0.movers || []).filter((x) => !troll(x.from, x.to)), drops: (mv0.drops || []).filter((x) => !troll(x.from, x.to)), gaps: (mv0.gaps || []).filter((g) => !troll(g.trend, g.low, g.a1)) };
+  const recent = (alerts || []).filter((a) => Date.now() - Date.parse(a.ts) < 7 * 864e5 && (a.source === 'ban' || a.kind === 'stock' || !troll(a.from, a.to)));
   if (alerts?.[0]) { S.seen = alerts[0].ts; $('#alertDot').hidden = true; }
   const st = status || {};
   const chips = [
@@ -277,9 +336,8 @@ routes.home = async () => {
     html += `<h2>Tendenze in calo <small>ultimi 7 giorni</small></h2><div class="list">${mv.drops.slice(0, 15).map(moverRow).join('')}</div>`;
   }
   if (mv?.gaps?.length && (homeFilter === 'all' || homeFilter === 'up')) {
-    html += `<h2>Sospette <small>minimo molto sopra la tendenza</small></h2><p class="note">Carte il cui prezzo minimo in vendita è almeno il doppio della tendenza: spesso è un riprezzo recente che la tendenza non ha ancora registrato.</p>
-      <div class="list">${mv.gaps.slice(0, 12).map((g) => `<a class="row" href="#card/${g.id}">${g.image ? `<img class="thumb" src="${esc(g.image)}" loading="lazy" alt="" ${zoomAttrs(g.imageLarge || g.image, g)}>` : ''}<div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc([g.setName, g.number ? '#' + g.number : '', g.version].filter(Boolean).join(' · '))}</div></div>
-      <div class="end"><div class="price">${eur(g.low)}</div><div class="sub">tendenza ${eur(g.trend)}</div></div>${cmBtn(g.url || cmUrl(g.id), true)}</a>`).join('')}</div>`;
+    html += `<h2>Sospette <small>${mv.gaps.length} carte · minimo ≥ 2× tendenza</small></h2>
+      <div class="list">${mv.gaps.slice(0, 5).map(gapRow).join('')}<a class="more" href="#sospette">Vedi tutte le ${mv.gaps.length} sospette →</a></div>`;
   }
   return html;
 };
@@ -287,6 +345,38 @@ routes.home.title = 'Avvisi di prezzo';
 routes.home.after = () => {
   $('#openSetup')?.addEventListener('click', () => showSetup(hasToken() ? 4 : undefined));
   $('#aFilter').addEventListener('click', (ev) => { const k = ev.target.dataset.k; if (!k) return; homeFilter = k; render(); });
+};
+
+// ---- Carte sospette: elenco completo ----
+let gapState = { sort: 'eur', q: '', limit: 60 };
+routes.sospette = async () => {
+  const [mv0, cfgH] = await Promise.all([siteJSON('movers.json').catch(() => null), state('config.json')]);
+  const R = { enabled: cfgH?.troll?.enabled ?? true, ratio: cfgH?.troll?.maxRatio ?? 20, diff: cfgH?.troll?.maxDiffEur ?? 1000 };
+  const troll = (from, to, a1) => { if (!R.enabled || !(from > 0) || (a1 != null && a1 >= to * 0.5)) return false; const up = to / from; return (R.ratio && up >= R.ratio) || (R.diff && to - from > R.diff); };
+  routes.sospette.data = (mv0?.gaps || []).filter((g) => !troll(g.trend, g.low, g.a1));
+  return `<div class="panel" style="padding:12px 14px;font-size:14px;color:#c9cdd6">
+      <b style="color:var(--text)">Come vengono scelte</b><br>
+      Ogni notte, tra tutte le carte Magic, l'app cerca quelle il cui <b>prezzo minimo in vendita</b> è <b>almeno il doppio della tendenza</b> e supera anche la tua soglia di rialzo. Di solito è un riprezzo appena fatto che la tendenza (basata sulle vendite) non ha ancora registrato. Le inserzioni troll sono escluse.
+    </div>
+    <div class="searchbar" style="margin-top:10px"><input type="search" id="gq" placeholder="Filtra per nome o espansione…" value="${esc(gapState.q)}">
+      <div class="seg" style="margin-top:8px" id="gsort">${[['eur', 'Differenza €'], ['x', 'Volte (×)'], ['price', 'Prezzo'], ['name', 'Nome']].map(([k, l]) => `<button data-k="${k}" class="${gapState.sort === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <p class="note" id="gcount"></p><div class="list" id="glist"></div>`;
+};
+routes.sospette.title = 'Carte sospette'; routes.sospette.back = true; routes.sospette.tab = 'home';
+routes.sospette.after = () => {
+  const all = routes.sospette.data;
+  const draw = () => {
+    const q = gapState.q.toLowerCase();
+    let l = all.filter((g) => !q || g.name.toLowerCase().includes(q) || (g.setName || '').toLowerCase().includes(q));
+    const key = { eur: (g) => g.low - g.trend, x: (g) => g.low / g.trend, price: (g) => g.low }[gapState.sort];
+    l = gapState.sort === 'name' ? [...l].sort((a, b) => a.name.localeCompare(b.name)) : [...l].sort((a, b) => key(b) - key(a));
+    $('#gcount').textContent = `${l.length} carte sospette oggi`;
+    $('#glist').innerHTML = l.slice(0, gapState.limit).map(gapRow).join('') + (l.length > gapState.limit ? '<a class="more" id="gmore">Mostra altre</a>' : '') || '<div class="empty">Nessuna carta sospetta oggi.</div>';
+    const more = $('#gmore'); if (more) more.onclick = () => { gapState.limit += 60; draw(); };
+  };
+  $('#gq').addEventListener('input', (ev) => { gapState.q = ev.target.value; gapState.limit = 60; draw(); });
+  $('#gsort').addEventListener('click', (ev) => { const k = ev.target.dataset.k; if (!k) return; gapState.sort = k; ev.currentTarget.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === k)); draw(); });
+  draw();
 };
 
 // ---- Ricerca ----
@@ -672,7 +762,20 @@ routes.impostazioni = async () => {
     <button class="btn primary" id="saveGh">Salva e verifica</button>
     <p class="note" style="margin:0">Il token resta solo su questo dispositivo. Serve per salvare watchlist, soglie e notifiche.</p>
   </div>
-  ${cfg ? `<h2>📈 Avvisi di rialzo</h2>
+  ${cfg ? `<h2>🧹 Filtro anti-troll</h2>
+  <div class="panel form">
+    <label class="check"><input type="checkbox" id="trollOn" ${(cfg.troll?.enabled ?? true) ? 'checked' : ''}> Ignora le inserzioni a prezzi assurdi</label>
+    <div id="trollBox" style="display:grid;gap:12px">
+      <div><label class="lbl">Troll se il prezzo diventa più di … volte la tendenza</label>
+        <div class="btn-row" style="margin-bottom:6px">${[10, 20, 50].map((x) => `<button class="btn small" data-tset="trollRatio" data-v="${x}">×${x}</button>`).join('')}</div>
+        <input type="number" id="trollRatio" inputmode="numeric" value="${cfg.troll?.maxRatio ?? 20}"></div>
+      <div><label class="lbl">…oppure se la differenza supera (€)</label>
+        <div class="btn-row" style="margin-bottom:6px">${[500, 1000, 2000].map((x) => `<button class="btn small" data-tset="trollDiff" data-v="${x}">${x} €</button>`).join('')}</div>
+        <input type="number" id="trollDiff" inputmode="numeric" value="${cfg.troll?.maxDiffEur ?? 1000}"></div>
+    </div>
+    <p class="note" style="margin:0">Esempio: tendenza 3 € e una sola copia a 15.000 € → ignorata. Se però anche le <b>vendite</b> salgono al nuovo prezzo (o in watchlist più venditori lo chiedono), è un'impennata vera e l'avviso arriva comunque. 0 = nessun limite.</p>
+  </div>
+  <h2>📈 Avvisi di rialzo</h2>
   <div class="panel form">
     ${thresholdEditor('alerts', thr(cfg, 'alerts'))}
     <p class="note" style="margin:0">Catalogo: rispetto ai 2 giorni precedenti. Watchlist: rispetto alle ultime 24 ore. In entrambi i casi una copia svenduta e poi venduta non conta come impennata.</p>
@@ -713,6 +816,10 @@ routes.impostazioni = async () => {
       : '<p class="note" style="margin:0">Passaggio da fare una volta sola.</p><button class="btn primary" id="genKeys">Genera chiavi notifiche</button>'}
     <div id="keyOut"></div>
   </div>` : ''}
+  ${isMobile() ? `<h2>Link a Cardmarket</h2>
+  <div class="panel form"><div><label class="lbl">Apri Cardmarket con</label>
+    <select id="browserSel"><option value="">Chiedimelo al primo tocco</option>${(isIOS() ? BROWSERS.ios : BROWSERS.android).map(([k, l]) => `<option value="${k}" ${localStorage.getItem('browser') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <p class="note" style="margin:0">"Dentro l'app" apre la pagina nel browser interno: alcuni siti lì possono bloccarsi.</p></div>` : ''}
   <h2>Aiuto</h2>
   <div class="btn-row" style="margin-bottom:10px"><button class="btn" id="setupAgain">Configurazione guidata</button><button class="btn" id="tutAgain">Rivedi il tutorial</button></div>
   <div class="panel" style="padding:12px 14px;font-size:14px">
@@ -725,6 +832,7 @@ routes.impostazioni = async () => {
 routes.impostazioni.title = 'Impostazioni'; routes.impostazioni.back = true;
 routes.impostazioni.after = () => {
   $('#tutAgain').onclick = showTutorial;
+  $('#browserSel')?.addEventListener('change', (ev) => { if (ev.target.value) localStorage.setItem('browser', ev.target.value); else localStorage.removeItem('browser'); toast('Salvato ✅'); });
   $('#setupTop')?.addEventListener('click', () => showSetup(0));
   $('#setupAgain').onclick = () => { W.set({ autoDone: false, finished: false }); showSetup(0); };
   $('#saveGh').onclick = async () => {
@@ -740,6 +848,8 @@ routes.impostazioni.after = () => {
   const readUp = bindThreshold('alerts', thr(cfgCache, 'alerts'));
   const readDown = bindThreshold('drops', thr(cfgCache, 'drops'));
   const toggle = (chk, box) => { const f = () => ($(box).style.opacity = $(chk).checked ? 1 : 0.4); $(chk).addEventListener('change', f); f(); };
+  view.querySelectorAll('[data-tset]').forEach((x) => x.addEventListener('click', () => { $('#' + x.dataset.tset).value = x.dataset.v; }));
+  toggle('#trollOn', '#trollBox');
   toggle('#dropsOn', '#dropsBox'); toggle('#bansOn', '#bansBox'); toggle('#stockOn', '#stockBox');
   const stockPreview = () => {
     const pctv = +$('#stockPct').value || 0, min = +$('#stockMin').value || 0;
@@ -757,6 +867,7 @@ routes.impostazioni.after = () => {
         ...c,
         alerts: readUp(),
         drops: { enabled: $('#dropsOn').checked, ...readDown() },
+        troll: { enabled: $('#trollOn').checked, maxRatio: Math.max(0, +$('#trollRatio').value || 0), maxDiffEur: Math.max(0, +$('#trollDiff').value || 0) },
         stock: { enabled: $('#stockOn').checked, minDropPct: Math.max(1, +$('#stockPct').value || 40), minStart: Math.max(0, +$('#stockMin').value || 0) },
         bans: { ...(c.bans || {}), enabled: $('#bansOn').checked, formats: [...view.querySelectorAll('.banF:checked')].map((x) => x.value) },
         daily: { ...(c.daily || {}), includeFoil: $('#dFoil').checked },

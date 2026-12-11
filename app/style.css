@@ -182,3 +182,5 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; padding
 .wiz-check .st { display: inline-block; width: 18px; margin-right: 8px; font-weight: 700; color: var(--muted); }
 .wiz-check .st.ok { color: var(--up); } .wiz-check .st.bad { color: var(--down); } .wiz-check .st.run { color: var(--accent); }
 .kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
+.sheet-bg { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; animation: lbIn .15s ease-out; }
+.sheet { width: 100%; max-width: 520px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px 20px 0 0; padding: 18px 16px calc(14px + var(--safe-b)); }
