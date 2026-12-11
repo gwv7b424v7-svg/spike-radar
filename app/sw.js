@@ -1,5 +1,5 @@
 // Service worker: funzionamento offline di base + notifiche push
-const CACHE = 'spike-radar-v15';
+const CACHE = 'spike-radar-v16';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });

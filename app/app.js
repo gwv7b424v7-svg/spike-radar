@@ -26,7 +26,7 @@ const passes = (from, to, t, dir = 1) => { if (!(from > 0) || to == null) return
   const okP = p >= t.pct && r >= t.floor, okE = r >= t.eur; return t.mode === 'eur' ? okE : t.mode === 'both' ? okP && okE : okP; };
 const thrLabel = (t, sign = '+') => t.mode === 'bands' ? t.bands.map((b) => `${eur(b.min)}–${b.max == null ? '∞' : eur(b.max)}: ${sign}${b.type === 'pct' ? b.value + '%' : eur(b.value)}`).join(' · ') : t.mode === 'eur' ? `${sign}${eur(t.eur)}` : t.mode === 'both' ? `${sign}${t.pct}% e ${sign}${eur(t.eur)}` : `${sign}${t.pct}%${t.floor ? ` (min. ${sign}${eur(t.floor)})` : ''}`;
 const FORMATS = { standard: 'Standard', pioneer: 'Pioneer', modern: 'Modern', legacy: 'Legacy', vintage: 'Vintage', pauper: 'Pauper', commander: 'Commander' };
-const APP_VERSION = '15';
+const APP_VERSION = '16';
 const cmUrl = (id) => `https://www.cardmarket.com/en/Magic/Products?idProduct=${id}`;
 // Pulsante rapido: apre la pagina Cardmarket della stampa esatta nel browser
 const GLOBE = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>';
@@ -183,6 +183,7 @@ function spikeRow(a) {
   } else {
     priceLine = `<div style="margin-top:6px"><span class="from">${eur(a.from)}</span> → <span class="jump${down ? ' dn' : ''}">${eur(a.to)}</span><span class="pct${down ? ' dn' : ''}">${pct(a.risePct)}</span></div>`;
   }
+  const wlBadge = a.inWatchlist ? '<span class="badge wl">Watchlist</span>' : '';
   const srcBadge = isBan ? '<span class="badge" style="margin-left:0">Formati</span>' : `<span class="badge ${a.source === 'watchlist' ? 'wl' : 'daily'}" style="margin-left:0">${a.source === 'watchlist' ? 'Watchlist' : 'Catalogo'}</span>`;
   const extra = a.kind === 'stock' ? ` minimo ${eur(a.to)} · in calo nelle ultime 24 ore ·` : down ? (KIND[a.kind] ? ` ${KIND[a.kind]} ·` : '') : !isBan && a.trend ? ` tendenza ancora a ${eur(a.trend)} ·` : '';
   return `<a class="spike" href="${href}">${img}
@@ -190,7 +191,7 @@ function spikeRow(a) {
       <div class="name" style="font-weight:650">${esc(a.name)}${a.foil ? '<span class="badge foil">Foil</span>' : ''}</div>
       <div class="sub muted" style="font-size:12.5px">${esc(subline)}</div>
       ${priceLine}
-      <div class="sub muted" style="font-size:12px;margin-top:2px">${srcBadge}${extra} ${timeAgo(a.ts)}</div>
+      <div class="sub muted" style="font-size:12px;margin-top:2px">${srcBadge}${wlBadge}${extra} ${timeAgo(a.ts)}</div>
     </div>${cmBtn(a.url || (a.id ? cmUrl(a.id) : null), 'short')}</a>`;
 }
 function moverRow(m) {
@@ -205,6 +206,11 @@ function gapRow(g) {
   return `<a class="row" href="#card/${g.id}">${g.image ? `<img class="thumb" src="${esc(g.image)}" loading="lazy" alt="" ${zoomAttrs(g.imageLarge || g.image, g)}>` : ''}<div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc([g.setName, g.number ? '#' + g.number : '', g.version].filter(Boolean).join(' · '))}</div></div>
     <div class="end"><div class="price">${eur(g.low)}</div><div class="sub">tendenza ${eur(g.trend)}${x ? ` · ×${String(x).replace('.', ',')}` : ''}</div></div>${cmBtn(g.url || cmUrl(g.id), true)}</a>`;
 }
+function weekRow(t, i) {
+  return `<a class="row" href="#card/${t.id}"><span class="rank${i < 3 ? ' top' : ''}">${i + 1}</span>${t.image ? `<img class="thumb" src="${esc(t.image)}" loading="lazy" alt="" ${zoomAttrs(t.imageLarge || t.image, t)}>` : ''}
+    <div class="grow"><div class="name">${esc(t.name)}</div><div class="sub">${esc([t.setName, t.number ? '#' + t.number : '', t.version].filter(Boolean).join(' · '))}</div></div>
+    <div class="end"><div class="price up">+${t.risePct}%</div><div class="sub">${eur(t.from)} → ${eur(t.to)}</div></div>${cmBtn(t.url || cmUrl(t.id), true)}</a>`;
+}
 function topRow(t) {
   const href = t.id ? `#card/${t.id}` : null;
   const inner = `<span class="rank${t.rank <= 3 ? ' top' : ''}">${t.rank}</span>${t.image ? `<img class="thumb" src="${esc(t.image)}" loading="lazy" alt="" ${zoomAttrs(t.imageLarge || t.image, t)}>` : ''}
@@ -213,7 +219,7 @@ function topRow(t) {
   return href ? `<a class="row" href="${href}">${inner}</a>` : `<div class="row" data-open="${esc(t.url)}">${inner}</div>`;
 }
 // Filtro per tipo di avviso
-const FILTERS = [['all', 'Tutti'], ['up', 'Rialzi'], ['down', 'Ribassi'], ['stock', 'Stock'], ['ban', 'Ban']];
+const FILTERS = [['all', 'Tutti'], ['up', 'Rialzi'], ['down', 'Ribassi'], ['ban', 'Ban']];
 const filterAlert = (f) => (a) => f === 'all' || (f === 'ban' ? a.source === 'ban' : f === 'stock' ? a.kind === 'stock' : f === 'down' ? a.dir === 'down' && a.source !== 'ban' && a.kind !== 'stock' : a.dir !== 'down' && a.source !== 'ban');
 const filterChips = (cur) => `<div class="seg" id="aFilter" style="margin-top:12px">${FILTERS.map(([k, l]) => `<button data-k="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 
@@ -316,7 +322,7 @@ $('#settingsBtn').onclick = () => (location.hash = '#impostazioni');
 // ---- Home: impennate ----
 let homeFilter = 'all';
 routes.home = async () => {
-  const [alerts, status, mv0, m, cfgH, ts] = await Promise.all([state('data/alerts.json'), state('data/status.json'), siteJSON('movers.json').catch(() => null), meta(), state('config.json'), siteJSON('topsellers.json').catch(() => null)]);
+  const [alerts, status, mv0, m, cfgH, ts] = await Promise.all([state('data/alerts.json'), state('data/status.json'), siteJSON('movers.json').catch(() => null), meta(), state('config.json'), siteJSON('weekly.json').catch(() => null)]);
   // Filtro anti-troll (anche sui dati già scaricati): prezzi esplosi senza vendite che li confermino
   const R = { enabled: cfgH?.troll?.enabled ?? true, ratio: cfgH?.troll?.maxRatio ?? 20, diff: cfgH?.troll?.maxDiffEur ?? 1000 };
   const troll = (from, to, a1) => { if (!R.enabled || !(from > 0) || to == null || (a1 != null && a1 >= to * 0.5)) return false; const up = to > from ? to / from : from / to; return (R.ratio && up >= R.ratio) || (R.diff && Math.abs(to - from) > R.diff); };
@@ -324,9 +330,10 @@ routes.home = async () => {
   const recent = (alerts || []).filter((a) => Date.now() - Date.parse(a.ts) < 7 * 864e5 && (a.source === 'ban' || a.kind === 'stock' || !troll(a.from, a.to)));
   if (alerts?.[0]) { S.seen = alerts[0].ts; $('#alertDot').hidden = true; }
   const st = status || {};
+  const wlCount = ((await state('data/watchlist.json')) || []).length;
   const chips = [
     `<span class="chip">Catalogo: <b>${st.daily ? timeAgo(st.daily.ts) : m?.generatedAt ? timeAgo(m.generatedAt) : 'in attesa'}</b></span>`,
-    `<span class="chip${st.watchlist?.blocked ? ' warn' : ''}">Watchlist: <b>${st.watchlist ? timeAgo(st.watchlist.ts) : 'vuota'}</b>${st.watchlist?.blocked ? ' · bloccata' : ''}</span>`,
+    `<a class="chip" href="#watchlist">Watchlist: <b>${wlCount ? wlCount + ' carte' : 'vuota'}</b></a>`,
     m ? `<span class="chip"><b>${m.cards.toLocaleString('it-IT')}</b> carte monitorate</span>` : '',
   ].join('');
   let html = `<div class="status">${chips}</div>` + installBanner();
@@ -338,9 +345,9 @@ routes.home = async () => {
   html += list.length ? `<div class="list">${list.slice(0, 60).map(spikeRow).join('')}</div>`
     : `<div class="panel empty"><b>Niente sopra soglia</b>${st.daily?.firstDay ? 'Primo giorno di scansione: i confronti partono da domani.' : 'Quando succede qualcosa lo trovi qui e ricevi una notifica.'}</div>`;
   if (homeFilter === 'all') {
-    html += `<h2>Le più vendute della settimana <small>${ts?.date ? 'agg. ' + timeAgo(ts.date) : ''}</small></h2>`;
-    html += ts?.top?.length ? `<div class="list">${ts.top.slice(0, 10).map(topRow).join('')}<a class="more" href="#topvendute">Classifica completa (${ts.top.length}) →</a></div>`
-      : `<div class="panel empty" style="padding:20px"><b>Classifica non ancora disponibile</b>${ts?.error ? 'Cardmarket non ha risposto all\'ultima lettura: riprovo alla prossima scansione.' : 'Arriva con la prossima scansione notturna.'}</div>`;
+    html += `<h2>I maggiori rialzi della settimana <small>tendenza delle vendite</small></h2>`;
+    html += ts?.top?.length ? `<div class="list">${ts.top.slice(0, 10).map(weekRow).join('')}<a class="more" href="#rialzisettimana">Classifica completa (${ts.top.length}) →</a></div>`
+      : '<div class="panel empty" style="padding:20px"><b>Classifica in arrivo</b>Compare dopo la prossima scansione notturna.</div>';
   }
   if (mv?.movers?.length && (homeFilter === 'all' || homeFilter === 'up')) {
     html += `<h2>Altri rialzi di oggi <small>sotto soglia</small></h2><div class="list">${mv.movers.filter((x) => !recent.some((a) => a.id === x.id && a.foil === x.foil)).slice(0, 15).map(moverRow).join('')}</div>`;
@@ -388,14 +395,31 @@ routes.sospette.after = () => {
   draw();
 };
 
-// ---- Le più vendute della settimana ----
-routes.topvendute = async () => {
-  const ts = await siteJSON('topsellers.json').catch(() => null);
-  if (!ts?.top?.length) return '<div class="empty"><b>Classifica non ancora disponibile</b>Arriva con la prossima scansione notturna.</div>';
-  return `<p class="note">Le carte singole di Magic più vendute su Cardmarket negli ultimi 7 giorni, secondo la classifica "Weekly Top Cards" del sito. Aggiornata ${timeAgo(ts.date)}.</p>
-    <div class="list">${ts.top.map(topRow).join('')}</div>`;
+// ---- Maggiori rialzi della settimana ----
+let weekState = { sort: 'pct', q: '' };
+routes.rialzisettimana = async () => {
+  const w = await siteJSON('weekly.json').catch(() => null);
+  routes.rialzisettimana.data = w?.top || [];
+  if (!w?.top?.length) return '<div class="empty"><b>Classifica in arrivo</b>Compare dopo la prossima scansione notturna.</div>';
+  const byMonth = w.top.some((t) => t.refKind === '30g');
+  return `<p class="note">Le carte la cui <b>tendenza</b> (calcolata sulle vendite reali) è salita di più ${byMonth ? 'rispetto alla media del mese (finché lo storico non arriva a 7 giorni)' : 'negli ultimi 7 giorni'}. Prezzi da 0,50 € in su, inserzioni troll escluse. Aggiornata ${timeAgo(w.date)}.</p>
+    <div class="searchbar"><input type="search" id="wq" placeholder="Filtra per nome o espansione…">
+      <div class="seg" style="margin-top:8px" id="wsort">${[['pct', 'Rialzo %'], ['eur', 'Rialzo €'], ['price', 'Prezzo']].map(([k, l]) => `<button data-k="${k}" class="${weekState.sort === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="list" id="wlist2"></div>`;
 };
-routes.topvendute.title = 'Più vendute della settimana'; routes.topvendute.back = true; routes.topvendute.tab = 'home';
+routes.rialzisettimana.title = 'Rialzi della settimana'; routes.rialzisettimana.back = true; routes.rialzisettimana.tab = 'home';
+routes.rialzisettimana.after = () => {
+  const all = routes.rialzisettimana.data; if (!all.length) return;
+  const draw = () => {
+    const q = weekState.q.toLowerCase();
+    const key = { pct: (t) => t.risePct, eur: (t) => t.riseEur, price: (t) => t.to }[weekState.sort];
+    const l = all.filter((t) => !q || t.name.toLowerCase().includes(q) || (t.setName || '').toLowerCase().includes(q)).sort((a, b) => key(b) - key(a));
+    $('#wlist2').innerHTML = l.map(weekRow).join('') || '<div class="empty">Nessuna carta.</div>';
+  };
+  $('#wq').addEventListener('input', (ev) => { weekState.q = ev.target.value; draw(); });
+  $('#wsort').addEventListener('click', (ev) => { const k = ev.target.dataset.k; if (!k) return; weekState.sort = k; ev.currentTarget.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === k)); draw(); });
+  draw();
+};
 
 // ---- Ricerca ----
 let searchState = { q: '', set: '', rarity: '', min: '', max: '', order: 'released', foil: false };
@@ -678,37 +702,50 @@ routes.exp.after = async (idStr) => {
 
 // ---- Watchlist ----
 routes.watchlist = async () => {
-  const [wl, ws, cfg, status] = await Promise.all([state('data/watchlist.json'), state('data/watch_state.json'), state('config.json'), state('data/status.json')]);
+  const [wl, ws, cfg, status, m] = await Promise.all([state('data/watchlist.json'), state('data/watch_state.json'), state('config.json'), state('data/status.json'), meta()]);
   const list = wl || [], max = cfg?.watchlist?.maxCards ?? 30;
+  const live = cfg?.watchlist?.liveChecks ?? false;
   const w = cfg?.watchlist || {};
   const st = status?.watchlist;
   let html = `<div class="panel" style="padding:12px 14px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
       <div><b style="font-size:20px">${list.length}</b><span class="muted"> / ${max} carte</span>
-      <div class="muted" style="font-size:12.5px">Controllo automatico ogni 4 ore · ultimo ${st ? timeAgo(st.ts) : 'mai'}</div></div>
-      <button class="btn small primary" id="runNow">Controlla ora</button>
+      <div class="muted" style="font-size:12.5px">${live ? `Controllo automatico ogni 4 ore · ultimo ${st ? timeAgo(st.ts) : 'mai'}` : `Prezzi aggiornati ogni notte · ultimo ${m?.generatedAt ? timeAgo(m.generatedAt) : '–'}`}</div></div>
+      ${live ? '<button class="btn small primary" id="runNow">Controlla ora</button>' : ''}
     </div>
-    <div class="muted" style="font-size:12.5px;margin-top:8px">Filtri: ${(w.languages || [1, 5]).map((l) => LANGS[l] || l).join(', ')} · da ${CONDS[w.minCondition ?? 2]} · avviso da ${thrLabel(thr(cfg))} in 24 ore</div>
-    ${st?.blocked ? '<div style="color:#fca5a5;font-size:13px;margin-top:8px">⚠️ L\'ultimo controllo è stato bloccato da Cardmarket. Riprova più tardi: se succede spesso, riduci il numero di carte.</div>' : ''}
+    <div class="muted" style="font-size:12.5px;margin-top:8px">${live ? `Filtri: ${(w.languages || [1, 5]).map((l) => LANGS[l] || l).join(', ')} · da ${CONDS[w.minCondition ?? 2]} · ` : ''}Avviso da ${thrLabel(thr(cfg))}${live ? ' in 24 ore' : ' rispetto al giorno prima'}</div>
+    ${live && st?.blocked ? '<div style="color:#fca5a5;font-size:13px;margin-top:8px">⚠️ L\'ultimo controllo è stato bloccato da Cardmarket.</div>' : ''}
   </div>`;
-  if (!list.length) return html + '<div class="empty"><b>Watchlist vuota</b>Cerca una carta e tocca “+ Watchlist” per controllarla più volte al giorno.<br><br><a class="btn primary" href="#cerca">Cerca una carta</a></div>';
+  if (!list.length) return html + '<div class="empty"><b>Watchlist vuota</b>Cerca una carta e tocca “+ Watchlist” per tenerla sotto controllo: la trovi qui con prezzo e andamento, e i suoi avvisi sono segnati con l\'etichetta Watchlist.<br><br><a class="btn primary" href="#cerca">Cerca una carta</a></div>';
+  // dati giornalieri ufficiali di ogni carta
+  const daily = {};
+  await Promise.all(list.map(async (it) => { daily[it.id] = await productData(it.id); }));
   html += `<div class="list" style="margin-top:12px">${list.map((it) => {
     const key = `${it.id}${it.foil ? 'f' : ''}`, s = (ws || {})[key] || {};
-    const checks = s.checks || [];
-    const dayAgo = Date.now() - 864e5;
-    const prior = checks.filter((c) => Date.parse(c[0]) > dayAgo && c[1] != null).slice(0, -1).map((c) => c[1]);
-    const delta = s.last != null && prior.length ? Math.round((s.last - Math.min(...prior)) * 100) / 100 : null;
-    const dot = s.status === 'ok' ? '' : s.status ? ' bad' : ' wait';
+    const p = daily[it.id];
+    let price, delta = null, spark = [], sub;
+    if (live && s.checks?.length) {
+      const checks = s.checks, dayAgo = Date.now() - 864e5;
+      const prior = checks.filter((c) => Date.parse(c[0]) > dayAgo && c[1] != null).slice(0, -1).map((c) => c[1]);
+      price = s.last; delta = s.last != null && prior.length ? Math.round((s.last - Math.min(...prior)) * 100) / 100 : null;
+      spark = checks.slice(-24).map((c) => c[1]);
+      sub = `${fmtTime(s.lastTs)} · ${timeAgo(s.lastTs)}${s.available != null ? ` · ${s.available} copie` : ''}`;
+    } else {
+      const hist = (it.foil ? p?.hf : p?.hl) || [];
+      price = it.foil ? p?.v?.[6] : p?.v?.[0];
+      const vals = hist.filter((x) => x != null);
+      if (vals.length >= 2) delta = Math.round((vals[vals.length - 1] - vals[vals.length - 2]) * 100) / 100;
+      spark = hist.slice(-14);
+      sub = p ? `tendenza ${eur(it.foil ? p.v[7] : p.v[1])}` : 'dati in arrivo con la prossima scansione';
+    }
     return `<div class="row"><a href="#card/${it.id}" style="display:contents">
       ${it.image ? `<img class="thumb" src="${esc(it.image)}" loading="lazy" alt="" ${zoomAttrs(it.imageLarge || it.image, it)}>` : '<div class="thumb"></div>'}
       <div class="grow"><div class="name">${esc(it.name)}${it.foil ? '<span class="badge foil">Foil</span>' : ''}</div>
-        <div class="sub"><span class="status-dot${dot}"></span>${s.lastTs ? fmtTime(s.lastTs) + ' · ' + timeAgo(s.lastTs) : 'in attesa'}${s.available != null ? ` · ${s.available} copie` : s.offers ? ` · ${s.offers} offerte` : ''}</div>
-        ${s.lastError ? `<div class="sub" style="color:#fca5a5;white-space:normal">${esc(s.lastError)}</div>` : ''}</div>
-      ${sparkline(checks.slice(-24).map((c) => c[1]))}
-      <div class="end"><div class="price">${eur(s.last)}</div><div class="sub ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}">${delta ? signEur(delta) + ' 24h' : ''}</div></div></a>
+        <div class="sub">${sub}</div>${spark.filter((x) => x != null).length > 1 ? `<div style="margin-top:3px">${sparkline(spark, 'var(--accent)', 110, 22)}</div>` : ''}</div>
+      <div class="end"><div class="price">${eur(price)}</div><div class="sub ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}">${delta ? signEur(delta) + (live ? ' 24h' : ' ieri') : ''}</div></div></a>
       ${cmBtn(it.cmLink || s.url || cmUrl(it.id), true)}<button class="xbtn" data-rm="${key}" aria-label="Rimuovi">✕</button></div>`;
   }).join('')}</div>
-  <p class="note">Il controllo legge le inserzioni vere sulla pagina della carta, con i filtri sopra. Le carte vengono aperte una alla volta, con pause, per non sovraccaricare Cardmarket.</p>`;
+  <p class="note">${live ? 'Il controllo legge le inserzioni vere sulla pagina della carta, con i filtri sopra.' : 'Prezzo minimo in vendita dal file ufficiale di Cardmarket, aggiornato ogni notte. Gli avvisi di queste carte sono segnati con l\'etichetta Watchlist.'}</p>`;
   return html;
 };
 routes.watchlist.title = 'Watchlist';
@@ -881,7 +918,7 @@ routes.impostazioni = async () => {
     <div id="dropsBox">${thresholdEditor('drops', thr(cfg, 'drops'))}</div>
     <p class="note" style="margin:0">Per evitare falsi allarmi (una sola copia messa a prezzo stracciato) il calo deve essere confermato: nel catalogo dalla <b>tendenza delle vendite</b> rispetto a 7 giorni prima, oppure dal minimo rimasto basso <b>2 giorni di fila</b>; nella watchlist dal <b>3° prezzo più basso</b> sceso in <b>2 controlli consecutivi</b>.</p>
   </div>
-  <h2>📦 Copie in esaurimento <small>solo watchlist</small></h2>
+  ${(cfg.watchlist?.liveChecks ?? false) ? `<h2>📦 Copie in esaurimento <small>solo watchlist</small></h2>
   <div class="panel form">
     <label class="check"><input type="checkbox" id="stockOn" ${(cfg.stock?.enabled ?? true) ? 'checked' : ''}> Avvisami quando le copie disponibili crollano</label>
     <div id="stockBox" style="display:grid;gap:12px">
@@ -892,7 +929,7 @@ routes.impostazioni = async () => {
       <div id="stockPreview" class="panel" style="padding:10px 12px;background:var(--panel-2);font-size:13px"></div>
     </div>
     <p class="note" style="margin:0">Il file giornaliero di Cardmarket non contiene le quantità: le copie disponibili si leggono dalla pagina della carta, quindi solo per le carte in watchlist.</p>
-  </div>
+  </div>` : '<input type="checkbox" id="stockOn" hidden><div id="stockBox" hidden><input id="stockPct" value="40"><input id="stockMin" value="10"><div id="stockPreview"></div></div>'}
   <h2>🚫 Ban e sban</h2>
   <div class="panel form">
     <label class="check"><input type="checkbox" id="bansOn" ${b.enabled ?? true ? 'checked' : ''}> Avvisami quando una carta viene bannata, ristretta o sbannata</label>
@@ -900,8 +937,8 @@ routes.impostazioni = async () => {
   </div>
   <h2>Filtri</h2>
   <div class="panel form">
-    <div><label class="lbl">Watchlist: condizione minima</label><select id="wCond">${Object.entries(CONDS).map(([k, v]) => `<option value="${k}" ${+k === (w.minCondition ?? 2) ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-    <div><label class="lbl">Watchlist: lingue delle inserzioni</label>${Object.entries(LANGS).map(([k, v]) => `<label class="check"><input type="checkbox" class="wLang" value="${k}" ${(w.languages || [1, 5]).includes(+k) ? 'checked' : ''}> ${v}</label>`).join('')}</div>
+    ${(cfg.watchlist?.liveChecks ?? false) ? '' : '<div hidden>'}<div><label class="lbl">Watchlist: condizione minima</label><select id="wCond">${Object.entries(CONDS).map(([k, v]) => `<option value="${k}" ${+k === (w.minCondition ?? 2) ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div><label class="lbl">Watchlist: lingue delle inserzioni</label>${Object.entries(LANGS).map(([k, v]) => `<label class="check"><input type="checkbox" class="wLang" value="${k}" ${(w.languages || [1, 5]).includes(+k) ? 'checked' : ''}> ${v}</label>`).join('')}</div>${(cfg.watchlist?.liveChecks ?? false) ? '' : '</div>'}
     <label class="check"><input type="checkbox" id="dFoil" ${d.includeFoil ?? true ? 'checked' : ''}> Controlla anche le versioni foil</label>
   </div>
   <button class="btn primary block" id="saveCfg" style="margin-top:12px">Salva impostazioni avvisi</button>
@@ -919,8 +956,7 @@ routes.impostazioni = async () => {
   <div class="btn-row" style="margin-bottom:10px"><button class="btn" id="setupAgain">Configurazione guidata</button><button class="btn" id="tutAgain">Rivedi il tutorial</button></div>
   <div class="panel" style="padding:12px 14px;font-size:14px">
     <p style="margin:0 0 8px"><b>Catalogo completo</b> — ogni notte vengono analizzate tutte le carte Magic dal file ufficiale di Cardmarket (aggiornato una volta al giorno).</p>
-    <p style="margin:0 0 8px"><b>Watchlist</b> — fino a 30 carte controllate ogni 4 ore leggendo le inserzioni reali, con i filtri di lingua e condizione.</p>
-    <p style="margin:0 0 8px"><b>Copie in esaurimento</b> — per le carte in watchlist si controlla anche quante copie sono in vendita: se crollano in poche ore è spesso il segnale che precede un'impennata.</p>
+    <p style="margin:0 0 8px"><b>Watchlist</b> — fino a 30 carte da tenere d'occhio, con prezzo e andamento aggiornati ogni notte; i loro avvisi sono segnati con l'etichetta Watchlist.</p>
     <p class="muted" style="margin:0 0 8px;font-size:12px">Versione app: ${APP_VERSION}</p>
     <p style="margin:0"><b>Ban e sban</b> — ogni giorno si confronta l'elenco delle carte bannate e ristrette nei formati scelti.</p>
   </div>`;
@@ -964,7 +1000,7 @@ routes.impostazioni.after = () => {
         alerts: readUp(),
         drops: { enabled: $('#dropsOn').checked, ...readDown() },
         troll: { enabled: $('#trollOn').checked, maxRatio: Math.max(0, +$('#trollRatio').value || 0), maxDiffEur: Math.max(0, +$('#trollDiff').value || 0) },
-        stock: { enabled: $('#stockOn').checked, minDropPct: Math.max(1, +$('#stockPct').value || 40), minStart: Math.max(0, +$('#stockMin').value || 0) },
+        stock: { enabled: (c.watchlist?.liveChecks ?? false) && $('#stockOn').checked, minDropPct: Math.max(1, +$('#stockPct').value || 40), minStart: Math.max(0, +$('#stockMin').value || 0) },
         bans: { ...(c.bans || {}), enabled: $('#bansOn').checked, formats: [...view.querySelectorAll('.banF:checked')].map((x) => x.value) },
         daily: { ...(c.daily || {}), includeFoil: $('#dFoil').checked },
         watchlist: { ...(c.watchlist || {}), minCondition: +$('#wCond').value, languages: [...view.querySelectorAll('.wLang:checked')].map((x) => +x.value) },
@@ -1006,17 +1042,17 @@ const TUT = [
   {
     art: `<img src="icons/icon-192.png" alt="" style="width:110px;height:110px;border-radius:26px;box-shadow:0 14px 40px #ff8a3d33">`,
     title: 'Benvenuto in Spike Radar',
-    text: 'Tiene d\'occhio <b>tutte le carte Magic</b> in vendita su Cardmarket e ti avvisa quando il prezzo di una carta <b>schizza in alto</b>, crolla, quando le copie stanno finendo o quando una carta viene bannata.<br><br>Ti mostro come funziona in 2 minuti.',
+    text: 'Tiene d\'occhio <b>tutte le carte Magic</b> in vendita su Cardmarket e ti avvisa quando il prezzo di una carta <b>schizza in alto</b>, crolla o quando una carta viene bannata.<br><br>Ti mostro come funziona in 2 minuti.',
   },
   {
     art: `<div class="tut-mock">${'<div class="spike" style="padding:10px"><div class="ph" style="width:44px;height:62px;background:linear-gradient(#b8945a,#e8e1d0)"></div><div style="flex:1;text-align:left"><b>Sol Ring</b><div class="muted" style="font-size:12px">Commander Masters · #410 · Borderless</div><div><span class="from">1,50 €</span> → <span class="jump">15,00 €</span><span class="pct">+900%</span></div></div></div>'}</div>`,
     title: 'Le impennate',
-    text: 'Ogni notte l\'app controlla <b>il prezzo minimo in vendita</b> di ogni carta e lo confronta con i giorni prima. Se supera la tua soglia, la trovi nella schermata <b>Impennate</b> e ricevi una notifica.<br><br>La <b>tendenza</b> di Cardmarket arriva in ritardo: per questo l\'app guarda le inserzioni, non le vendite.<br><br>Al centro della Home trovi anche <b>le carte più vendute della settimana</b>, aggiornate ogni notte.',
+    text: 'Ogni notte l\'app controlla <b>il prezzo minimo in vendita</b> di ogni carta e lo confronta con i giorni prima. Se supera la tua soglia, la trovi nella schermata <b>Impennate</b> e ricevi una notifica.<br><br>La <b>tendenza</b> di Cardmarket arriva in ritardo: per questo l\'app guarda le inserzioni, non le vendite.<br><br>Al centro della Home trovi anche <b>i maggiori rialzi della settimana</b>, calcolati sulle vendite reali.',
   },
   {
-    art: `<div class="seg" style="width:100%;max-width:330px;pointer-events:none"><button class="on">Tutti</button><button>Rialzi</button><button>Ribassi</button><button>Stock</button><button>Ban</button></div>`,
-    title: 'Rialzi, ribassi, stock e ban',
-    text: '<b>Ribassi</b>: segnalati solo se confermati (tendenza in calo o prezzo basso per 2 giorni), così una copia svenduta non fa scattare falsi allarmi.<br><b>Stock</b>: le copie disponibili crollano (solo carte in watchlist).<br><b>Ban</b>: una carta viene bannata o sbannata in un formato.<br><br>Usa i filtri in alto per vedere un tipo alla volta.',
+    art: `<div class="seg" style="width:100%;max-width:330px;pointer-events:none"><button class="on">Tutti</button><button>Rialzi</button><button>Ribassi</button><button>Ban</button></div>`,
+    title: 'Rialzi, ribassi e ban',
+    text: '<b>Ribassi</b>: segnalati solo se confermati (tendenza in calo o prezzo basso per 2 giorni), così una copia svenduta non fa scattare falsi allarmi.<br><b>Ban</b>: una carta viene bannata o sbannata in un formato.<br><br>Usa i filtri in alto per vedere un tipo alla volta.',
   },
   {
     art: `<div style="display:flex;align-items:center;gap:18px"><div style="width:84px;height:118px;border-radius:7px;background:linear-gradient(#5b7fbf,#e8e1d0);box-shadow:0 10px 30px #000a"></div><span class="cm-btn icon" style="width:52px;height:52px">${GLOBE}</span></div>`,
@@ -1031,7 +1067,7 @@ const TUT = [
   {
     art: `<div class="tut-ic big">${ICON('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}</div>`,
     title: 'La watchlist',
-    text: 'Aggiungi fino a <b>30 carte</b> con il tasto <b>+ Watchlist</b> nella scheda della carta. Vengono controllate <b>ogni 4 ore</b> leggendo le inserzioni vere (solo lingue e condizioni che scegli), insieme al numero di <b>copie disponibili</b>.<br><br>È il modo per accorgersi prima degli altri.',
+    text: 'Aggiungi fino a <b>30 carte</b> con il tasto <b>+ Watchlist</b> nella scheda della carta. Le ritrovi tutte insieme con prezzo, variazione e andamento, aggiornati <b>ogni notte</b>.<br><br>Quando una di loro supera la tua soglia, l\'avviso arriva con l\'etichetta <b>Watchlist</b>, così la riconosci subito.',
   },
   {
     art: `<div class="tut-mock" style="padding:12px 14px;text-align:left;font-size:13px"><b>Esempi con questa soglia</b><div style="display:flex;justify-content:space-between;margin-top:4px"><span>1,50 € → 15,00 €</span><span class="up">🔔 avviso</span></div><div style="display:flex;justify-content:space-between;margin-top:4px"><span>300,00 € → 305,00 €</span><span class="muted">ignorata</span></div></div>`,
@@ -1248,7 +1284,7 @@ const SETUP = [
   { // 6 — fatto
     key: 'done', title: 'Tutto pronto! 🎉',
     body: () => `<p>La <b>prima scansione</b> è partita: tra <b>5–10 minuti</b> trovi le espansioni e la ricerca completa.</p>
-      ${stepsList(['Gli <b>avvisi di prezzo</b> partono da <b>domani</b>: serve un giorno precedente con cui confrontare.', 'Aggiungi le carte che ti interessano alla <b>Watchlist</b> (fino a 30): vengono controllate ogni 4 ore.', 'Regola le <b>soglie</b> da ⚙️ Impostazioni quando vuoi.'])}
+      ${stepsList(['Gli <b>avvisi di prezzo</b> partono da <b>domani</b>: serve un giorno precedente con cui confrontare.', 'Aggiungi le carte che ti interessano alla <b>Watchlist</b> (fino a 30): i loro avvisi sono segnati a parte.', 'Regola le <b>soglie</b> da ⚙️ Impostazioni quando vuoi.'])}
       <p class="note">Puoi rifare questa configurazione da ⚙️ Impostazioni → Configurazione guidata.</p>`,
     next: () => 'Apri l\'app',
   },
