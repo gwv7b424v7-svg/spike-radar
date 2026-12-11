@@ -170,3 +170,17 @@ export function passes(from, to, t = thresholds(), dir = 1) {
   const okEur = change >= t.eur;
   return t.mode === 'eur' ? okEur : t.mode === 'both' ? okPct && okEur : okPct;
 }
+
+// ---------- Filtro anti-troll ----------
+// Un prezzo che esplode (oltre N volte il riferimento, o oltre X € di differenza) è di solito un'inserzione "troll"
+// rimasta l'unica in vendita. Se però le vendite lo confermano (media vendite del giorno salita almeno a metà del
+// nuovo prezzo, o più venditori a quel prezzo), è un'impennata vera e viene tenuta.
+export function trollRule() {
+  const t = config().troll || {};
+  return { enabled: t.enabled ?? true, ratio: t.maxRatio ?? 20, diff: t.maxDiffEur ?? 1000 };
+}
+export function isTroll(from, to, { confirmed = false } = {}, R = trollRule()) {
+  if (!R.enabled || from == null || to == null || from <= 0 || confirmed) return false;
+  const up = to > from ? to / from : from / to;
+  return (R.ratio && up >= R.ratio) || (R.diff && Math.abs(to - from) > R.diff);
+}

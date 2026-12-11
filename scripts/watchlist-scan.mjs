@@ -1,7 +1,7 @@
 // Controllo della watchlist più volte al giorno: legge le inserzioni reali sulla pagina della carta
 // (solo le carte in watchlist, con pause lunghe tra una pagina e l'altra).
 import path from 'node:path';
-import { DATA, readJSON, writeJSON, config, sleep, round2, cardmarketUrl, notify, addAlerts, recentAlert, fmtEur, thresholds, passes } from './lib.mjs';
+import { DATA, readJSON, writeJSON, config, sleep, round2, cardmarketUrl, notify, addAlerts, recentAlert, fmtEur, thresholds, passes, isTroll } from './lib.mjs';
 
 const cfg = config().watchlist || {};
 const MAX = cfg.maxCards ?? 30;
@@ -130,7 +130,9 @@ async function main() {
       st.checks.push([now, r.low, r.offers, r.robust ?? null, r.available ?? null]);
       st.checks = st.checks.slice(-90); // circa 15 giorni a 6 controlli al giorno
       st.last = r.low; st.lastTs = now;
-      if (ref != null && passes(ref, r.low, T)) {
+      // anti-troll: confermata solo se anche il 3° prezzo più basso è salito (più venditori a quel prezzo)
+      const confirmed = r.offers >= 3 && r.robust != null && r.robust >= r.low * 0.8;
+      if (ref != null && !isTroll(ref, r.low, { confirmed }) && passes(ref, r.low, T)) {
         const prev = recentAlert(alerts, key, 24);
         if (!prev || passes(prev.to, r.low, T)) {
           newAlerts.push({
