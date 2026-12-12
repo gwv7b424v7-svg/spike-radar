@@ -207,41 +207,45 @@ const EH = H.expHist;
 let eIdx = EH.dates.length;
 if (EH.dates[EH.dates.length - 1] === date) eIdx--; else EH.dates.push(date);
 const expansions = [];
+EH.l ||= {}; EH.a ||= {};
+const setDay = (obj, e, v) => { const arr = obj[e] || (obj[e] = []); while (arr.length < eIdx) arr.push(null); arr[eIdx] = v; };
 for (const [e, list] of byExp) {
   const ex = expInfo[e] || {};
-  let sum = 0, common = 0, commonPrev = 0, top = null;
+  // Valore minimo = somma dei prezzi minimi in vendita (inserzioni troll escluse); valore medio = somma dei prezzi medi di vendita
+  let sumLow = 0, sumAvg = 0, top = null;
   for (const r of list) {
-    if (r.trend) sum += r.trend;
-    if (r.trend && r.prevTrend) { common += r.trend; commonPrev += r.prevTrend; }
+    if (r.low && !isTroll(r.trend || r.avg, r.low)) sumLow += r.low;
+    if (r.avg) sumAvg += r.avg;
     if (r.low && r.prevLow != null) {
       const rise = r.low - r.prevLow;
       if (!top || rise > top.riseEur) top = { id: r.id, name: r.name, riseEur: round2(rise) };
     }
   }
-  const arr = EH.v[e] || (EH.v[e] = []);
-  while (arr.length < eIdx) arr.push(null);
-  arr[eIdx] = Math.round(sum * 100) / 100;
+  setDay(EH.l, e, round2(sumLow)); setDay(EH.a, e, round2(sumAvg));
+  const prevAvg = eIdx > 0 ? EH.a[e]?.[eIdx - 1] : null;
   expansions.push({
     id: e, name: ex.name || `Espansione #${e}`, code: ex.code || null, release: ex.release || null, cards: list.length,
-    value: round2(sum), ch1: commonPrev ? Math.round(((common - commonPrev) / commonPrev) * 1000) / 10 : null,
+    valueLow: round2(sumLow), valueAvg: round2(sumAvg), value: round2(sumAvg),
+    ch1: prevAvg ? Math.round(((sumAvg - prevAvg) / prevAvg) * 1000) / 10 : null,
     top: top && top.riseEur > 0 ? top : null,
   });
   writeJSON(path.join(SITE, 'exp', `${e}.json`), {
     id: e, name: ex.name || `Espansione #${e}`, code: ex.code || null, date,
-    // [id, nome, minimo, tendenza, media1g, media7g, media30g, minimoFoil, tendenzaFoil, variazione€ del minimo, variazione%]
+    // [id, nome, minimo, tendenza, media1g, media7g, media30g, minimoFoil, tendenzaFoil, variazione€ del minimo, variazione%, prezzo medio]
     cards: list.map((r) => [r.id, r.name, r.low, r.trend, r.a1, r.a7, r.a30, r.lowF, r.trendF,
       r.low != null && r.prevLow != null ? round2(r.low - r.prevLow) : null,
-      r.low != null && r.prevLow ? Math.round(((r.low - r.prevLow) / r.prevLow) * 100) : null]),
+      r.low != null && r.prevLow ? Math.round(((r.low - r.prevLow) / r.prevLow) * 100) : null, r.avg]),
   });
 }
 if (EH.dates.length > EXP_HIST_DAYS) {
   const cut = EH.dates.length - EXP_HIST_DAYS;
   EH.dates = EH.dates.slice(cut);
-  for (const k in EH.v) EH.v[k] = EH.v[k].slice(cut);
+  for (const o of [EH.v, EH.l, EH.a]) for (const k in o) o[k] = o[k].slice(cut);
 }
 for (const x of expansions) {
-  const h = EH.v[x.id] || [];
-  x.hist = EH.dates.map((_, i) => h[i] ?? null);
+  x.histLow = EH.dates.map((_, i) => EH.l[x.id]?.[i] ?? null);
+  x.histAvg = EH.dates.map((_, i) => EH.a[x.id]?.[i] ?? null);
+  x.hist = x.histAvg;
 }
 expansions.sort((a, b) => (b.release || '').localeCompare(a.release || ''));
 writeJSON(path.join(SITE, 'expansions.json'), { dates: EH.dates, list: expansions });
