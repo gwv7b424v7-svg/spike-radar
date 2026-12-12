@@ -194,3 +194,53 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; padding
 .rank { flex: none; width: 24px; text-align: center; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rank.top { color: var(--accent); }
 div.row[data-open] { cursor: pointer; }
+/* Simboli delle espansioni (svg neri di Scryfall, schiariti per il tema scuro) */
+.seticon { width: 14px; height: 14px; vertical-align: -2px; margin-right: 5px; filter: invert(1) brightness(.85); object-fit: contain; }
+.seticon-big { flex: none; width: 30px; display: grid; place-items: center; }
+.seticon-big .seticon { width: 24px; height: 24px; margin: 0; filter: invert(1) brightness(.95); }
+.topbar h1 .seticon { width: 18px; height: 18px; vertical-align: -3px; margin-right: 7px; }
+/* Testo della carta, formati e FAQ */
+.cardtext { padding: 12px 14px; }
+.face + .face { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.face-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 16px; }
+.face-t { color: var(--muted); font-size: 13.5px; margin: 4px 0 8px; }
+.face-x p { margin: 0 0 7px; line-height: 1.5; }
+.face-f { font-style: italic; color: #a7adba; font-size: 13.5px; margin-top: 6px; }
+.face-pt { text-align: right; font-weight: 700; margin-top: 4px; }
+.face-meta { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+img.ms { width: 15px; height: 15px; vertical-align: -2px; margin: 0 1px; }
+.face-h img.ms { width: 17px; height: 17px; }
+.legal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.lg { display: flex; align-items: center; gap: 8px; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 5px 6px; }
+.lg-s { flex: none; width: 74px; text-align: center; font-size: 10.5px; font-weight: 700; text-transform: uppercase; border-radius: 6px; padding: 3px 0; background: #2a2f3a; color: var(--muted); }
+.lg.legal .lg-s { background: rgba(52, 211, 153, .18); color: var(--up); }
+.lg.banned .lg-s { background: rgba(248, 113, 113, .18); color: var(--down); }
+.lg.restricted .lg-s { background: rgba(251, 191, 36, .18); color: #fbbf24; }
+.ruling + .ruling { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.ruling div:last-child { line-height: 1.5; font-size: 14px; margin-top: 2px; }
+.stat .k .seticon { width: 13px; height: 13px; }
+h2 .seticon { width: 15px; height: 15px; vertical-align: -3px; }
+/* Formato fisso per telefono: niente zoom, niente scorrimento laterale */
+html, body { max-width: 100%; overflow-x: hidden; overflow-x: clip; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { touch-action: pan-y; overscroll-behavior-x: none; }
+main, #view, .list, .panel, .row, .grow { min-width: 0; max-width: 100%; }
+img, svg { max-width: 100%; }
+/* campi di testo a 16px: sotto questa misura iPhone fa lo zoom automatico */
+input[type=search], input[type=text], input[type=password], input[type=number], select, textarea { font-size: 16px; }
+.seg button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* le uniche parti che scorrono di lato */
+.tut-track { touch-action: pan-x; }
+.lightbox { touch-action: none; }
+/* Intestazione: più spazio sotto la barra di stato dell'iPhone (Dynamic Island), titolo nitido */
+:root { --top-gap: 8px; --bar-h: 54px; }
+body { padding-top: calc(var(--bar-h) + var(--top-gap) + var(--safe-t)); }
+.topbar {
+  height: calc(var(--bar-h) + var(--top-gap) + var(--safe-t));
+  padding: calc(var(--safe-t) + var(--top-gap)) 10px 0;
+  background: var(--bg); border-bottom: 0;
+  box-shadow: 0 1px 0 var(--line), 0 8px 18px -10px rgba(0, 0, 0, .7);
+  transform: none; will-change: auto;
+}
+.topbar h1 { font-size: 18px; font-weight: 700; line-height: 1.4; padding: 3px 0; letter-spacing: -.01em; text-rendering: geometricPrecision; }
+.topbar .icon-btn svg { stroke-width: 1.9; }
+.searchbar { top: calc(var(--bar-h) + var(--top-gap) + var(--safe-t)); }
