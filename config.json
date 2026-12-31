@@ -41,7 +41,7 @@
     ]
   },
   "stock": {
-    "enabled": true,
+    "enabled": false,
     "minDropPct": 40,
     "minStart": 10
   },
@@ -59,7 +59,7 @@
   },
   "daily": {
     "minPrevPrice": 0,
-    "includeFoil": true,
+    "includeFoil": false,
     "maxAlertsPerDay": 40
   },
   "watchlist": {
@@ -74,5 +74,10 @@
   },
   "vapidPublicKey": "BDAnJUQVIexA4WpaEsLBbPxLVVQhuZlfDPsIr8yFBJopZxLn2t83D8xqefJYU3rAlAQpViqHzbcnDijwPvy_F7g",
   "vapidSubject": "mailto:spike-radar@example.com",
-  "installedFor": "gwv7b424v7-svg/spike-radar"
+  "installedFor": "gwv7b424v7-svg/spike-radar",
+  "troll": {
+    "enabled": true,
+    "maxRatio": 20,
+    "maxDiffEur": 1000
+  }
 }
